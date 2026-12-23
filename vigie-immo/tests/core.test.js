@@ -97,6 +97,41 @@ test('même bien sur deux portails, mais pas deux biens voisins', () => {
   assert.equal(V.group([a, c]).get(a.key).length, 1);
 });
 
+// Même encodage que la page réelle : un tableau plat, chaque valeur désignée par son indice
+const nuxt = (...ads) => { const a = []; const put = (v) => { const i = a.push(null) - 1; a[i] = v && typeof v === 'object' ? (Array.isArray(v) ? v.map(put) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, put(x)]))) : v; return i; }; put(ads); return `<script type="application/json" id="__NUXT_DATA__">${JSON.stringify(a)}</script>`; };
+const fig = (id, o = {}) => ({ id, transaction: 'vente', type: 'maison', price: 255000, area: 143, areaGround: 274, roomCount: [5], dpe: { energyCategory: 'D' }, client: { name: 'Agence Untel' }, location: { city: 'Arras (62)', postalCode: '62000', latitude: 50.29, longitude: 2.78 }, firstPublicationDate: '2026-12-07T12:53:24', origin: 'professionnel', ...o });
+const figCard = (id, p, old = '') => `<article><a href="/annonces/annonce-${id}.html"><span>${p} €</span>${old && `<span class="price-before">${old} €</span>`}<h2><p>Maison</p><ul><li>5 pièces</li><li>143 m²</li></ul><span>Arras (62)</span></h2></a></article>`;
+const FIG = 'https://immobilier.lefigaro.fr/annonces/';
+
+test('Figaro : données de la page, prix d’avant baisse, locations écartées', () => {
+  const d = dom(`<div>${figCard(1, '255 000')}${figCard(2, '255 000', '275 000')}${figCard(3, '12 000')}</div>${nuxt(fig('1'), fig('2', { priceBefore: 275000, firstPublicationDate: '2026-09-29T10:00:00' }), fig('3', { transaction: 'location', price: 12000 }))}`);
+  const c = V.extractCards(d, FIG + 'immobilier-vente-maison-arras+62000.html').map((x) => x.snap);
+  assert.deepEqual(c.map((s) => [s.id, s.price, s.oldPrice ?? null, s.surface, s.land, s.rooms, s.dpe, s.city, s.zip]), [['1', 255000, null, 143, 274, 5, 'D', 'Arras', '62000'], ['2', 255000, 275000, 143, 274, 5, 'D', 'Arras', '62000']]);
+  assert.equal(c[0].title, 'Maison 5 pièces 143 m² Arras (62)');
+  assert.equal(JSON.stringify(c).includes('Untel'), false); assert.equal('lat' in c[0] || 'notSale' in c[0], false);
+  // La même maison chez deux agences : la plus ancienne révèle la vraie durée et la baisse
+  const now = Date.UTC(2026, 11, 23), ls = c.map((s) => V.observe(null, s, now).listing), i = V.insight(ls[0], V.group(ls).get('figaro:1'), null, now);
+  assert.deepEqual([i.days, i.realDays, i.startPrice, i.change, i.drops.length, i.twins.length], [15, 84, 275000, -20000, 1, 1]);
+});
+
+test('Figaro sans données de page : département lu, prix barré et annonce retirée reconnus', () => {
+  const [c] = V.extractCards(dom(`<div>${figCard(1, '378 000', '399 000')}</div>`), FIG + 'x.html');
+  assert.deepEqual([c.snap.price, c.snap.oldPrice, c.snap.city, c.snap.zip ?? null, c.snap.dept], [378000, 399000, 'Arras', null, '62']);
+  assert.deepEqual(V.place('Paris 11ème (75)'), { city: 'Paris 11ème', zip: '75011', dept: '75' });
+  assert.equal(V.isGone(dom("<p>La page demandée n'existe plus.</p>")), true);
+});
+
+test('petites surfaces : ni 14 et 15 m², ni deux studios aux textes différents', () => {
+  const mots = (p) => Array.from({ length: 20 }, (_, i) => p + 'mot' + i).join(' '), s = (k, o) => V.observe(null, snap({ key: 'figaro:' + k, site: 'figaro', type: 'appartement', rooms: 1, dpe: 'D', ...o }), T0).listing;
+  const size = (a, b) => V.group([a, b]).get(a.key).length;
+  assert.equal(size(s(1, { surface: 14, price: 100000, description: mots('a') }), s(2, { surface: 15, price: 105000, description: mots('a') })), 1);
+  assert.equal(size(s(1, { surface: 27, price: 139500, description: mots('a') }), s(2, { surface: 27, price: 137000, description: mots('b') })), 1);
+  const a = s(1, { surface: 27, price: 139500, publishedAt: T0 - 2 * DAY, description: mots('a') }), b = s(2, { surface: 27, price: 139500, publishedAt: T0 - DAY / 2, description: mots('a') });
+  assert.equal(size(a, b), 2);
+  const i = V.insight(b, [a, b], null, T0); // les deux sont en ligne en même temps : doublon, pas repost
+  assert.deepEqual([i.previous.length, i.twins.length], [0, 1]);
+});
+
 const HEAD = 'id_mutation,date_mutation,numero_disposition,nature_mutation,valeur_fonciere,adresse_numero,adresse_nom_voie,adresse_code_voie,id_parcelle,lot1_numero,type_local,surface_reelle_bati,nombre_pieces_principales,nature_culture,surface_terrain,longitude,latitude';
 test('DVF : une vente en plusieurs lignes compte une fois, les ventes groupées sont écartées', () => {
   const s = V.parseDvf([HEAD,

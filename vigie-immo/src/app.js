@@ -41,7 +41,7 @@
   }
   const name = (l) => [l.type && l.type !== 'autre' ? cap(l.type) : 'Bien', l.surface && `${dec(l.surface)} m²`, l.rooms && `${l.rooms} p.`].filter(Boolean).join(', ');
   const place = (l) => [l.city, l.zip].filter(Boolean).join(' ') || 'Ville inconnue';
-  const age = (i) => (i.realDays < 1 ? 'nouveau' : `${i.published || i.realDays > i.days ? '' : 'au moins '}${i.realDays} j`);
+  const age = (i) => (i.realDays < 1 ? (i.published ? 'nouveau' : 'vu ce jour') : `${i.published || i.realDays > i.days ? '' : 'au moins '}${i.realDays} j`);
   const homeOf = (key) => homes.find((h) => h.g.some((x) => x.key === key));
 
   const spark = (l) => {
@@ -58,8 +58,8 @@
       return;
     }
     const n = feed.length;
-    $('news').innerHTML = `<div class="slab"><strong>${n}</strong><h1>${n ? `bien${n > 1 ? 's ont' : ' a'} baissé de prix` : 'baisse de prix'} depuis le ${day(since, { day: 'numeric', month: 'long' })}</h1><p>${homes.filter((h) => h.raw.status !== 'offline').length} biens en vente dans ta base, vus sur ${new Set(listings.map((l) => l.siteName)).size} portails.</p></div>
-      <ul class="feed">${feed.slice(0, 5).map((h) => `<li><button data-open="${esc(h.key)}"><span><h3>${esc(name(h.l))}</h3><small>${esc(place(h.l))}, ${esc(age(h.i))} en vente</small></span>${spark(h.raw)}<b>−${V.eur(-h.i.lastDrop.d)}</b></button></li>`).join('') || '<li><p>Rien de neuf. Lance ta tournée pour rafraîchir les prix.</p></li>'}</ul>`;
+    $('news').innerHTML = `<div class="slab"><strong>${n}</strong><h1>${n ? `bien${n > 1 ? 's ont' : ' a'} baissé de prix` : 'baisse de prix'} depuis le ${day(since, { day: 'numeric', month: 'long' })}</h1><p>${homes.filter((h) => h.raw.status !== 'offline').length} biens en vente dans ta base, vus sur ${((n) => `${n} portail${n > 1 ? 's' : ''}`)(new Set(listings.map((l) => l.siteName)).size)}.</p></div>
+      <ul class="feed">${feed.slice(0, 5).map((h) => `<li><button data-open="${esc(h.key)}"><span><h3>${esc(name(h.l))}</h3><small>${esc(place(h.l))}, ${esc(age(h.i))}${h.i.realDays ? ' en vente' : ''}</small></span>${spark(h.raw)}<b>−${V.eur(-h.i.lastDrop.d)}</b></button></li>`).join('') || '<li><p>Rien de neuf. Lance ta tournée pour rafraîchir les prix.</p></li>'}</ul>`;
   }
 
   // --- Liste ----------------------------------------------------------------
@@ -80,7 +80,7 @@
     $('list').innerHTML = res.slice(0, shown).map((h) => `<li><button data-open="${esc(h.key)}" aria-pressed="${h.key === open}">
       <h3>${esc(name(h.l))}</h3><span class="p">${V.eur(h.l.price)}</span>
       <span class="sub">${esc(place(h.l))}, ${esc(h.sites.join(' et '))}</span><span class="d">${h.i.change < 0 ? `<span class="tag">−${V.eur(-h.i.change)}</span>` : h.i.change > 0 ? `+${V.eur(h.i.change)}` : ''}</span>
-      <span class="sub">${esc(cap(age(h.i)))}${h.i.previous.length ? ', repostée' : ''}${h.fav ? ', suivi' : ''}</span><span class="sub ${h.i.gap > 0.05 ? 'bad' : h.i.gap < -0.05 ? 'good' : ''}">${h.i.gap != null ? `${V.pct(h.i.gap)} / marché` : ''}</span></button></li>`).join('');
+      <span class="sub">${esc(cap(age(h.i)))}${h.i.previous.length ? ', repostée' : ''}${h.i.twins.length ? `, publié ${h.i.twins.length + 1} fois` : ''}${h.fav ? ', suivi' : ''}</span><span class="sub ${h.i.gap > 0.05 ? 'bad' : h.i.gap < -0.05 ? 'good' : ''}">${h.i.gap != null ? `${V.pct(h.i.gap)} / marché` : ''}</span></button></li>`).join('');
     $('more').hidden = res.length <= shown;
     return res;
   }
@@ -89,7 +89,7 @@
   let ro;
   function chart(box, h) {
     ro?.disconnect();
-    const prev = h.i.previous.map((p) => ({ prices: p.prices, end: p.offlineAt || p.lastSeen }));
+    const prev = [...h.i.previous, ...(h.i.elder ? [h.i.elder] : [])].map((p) => ({ prices: p.prices, end: p.offlineAt || p.lastSeen }));
     const lines = [...prev, { prices: h.raw.prices, end: h.raw.offlineAt || Date.now() }];
     const all = lines.flatMap((x) => x.prices), t0 = Math.min(...all.map((p) => p.t), h.raw.publishedAt || Infinity), t1 = Math.max(...lines.map((x) => x.end), t0 + DAY);
     const mk = h.m?.market && h.l.surface ? { lo: h.m.market.q1 * h.l.surface, mid: h.m.market.med * h.l.surface, hi: h.m.market.q3 * h.l.surface } : null;
@@ -188,10 +188,10 @@
   let filling = false;
   async function fill() {
     if (filling) return; filling = true;
-    const todo = homes.filter((h) => h.raw.status !== 'offline' && h.l.zip && h.l.surface).sort((a, b) => b.fav - a.fav || b.raw.lastSeen - a.raw.lastSeen).slice(0, 200).filter((h) => !markets.has(h.key));
+    const todo = homes.filter((h) => h.raw.status !== 'offline' && (h.l.zip || h.l.insee) && h.l.surface).sort((a, b) => b.fav - a.fav || b.raw.lastSeen - a.raw.lastSeen).slice(0, 200).filter((h) => !markets.has(h.key));
     for (let k = 0; k < todo.length; k++) {
       markets.set(todo[k].key, await marketOf(todo[k].key));
-      if (k % 25 === 24 || k === todo.length - 1) { build(); list(); if (todo.slice(0, k + 1).some((h) => h.key === open) && !$('detail').contains(document.activeElement)) detail(); }
+      if (k % 25 === 24 || k === todo.length - 1) { build(); list(); if (todo.slice(0, k + 1).some((h) => h.key === open) && !document.activeElement?.matches('#detail input, #detail select, #detail textarea')) detail(); }
     }
     filling = false;
     if (!$('v-marche').hidden) cities();

@@ -16,12 +16,15 @@
     const days = Math.max(0, Math.floor((end - own) / DAY));
     const realDays = Math.max(0, Math.floor((end - start(oldest)) / DAY));
     // Repostée : même portail, une annonce plus ancienne qui n'était plus vue quand celle-ci est apparue
-    const previous = others.filter((x) => x.site === l.site && x.site !== 'web' && start(x) < own - DAY && (x.status === 'offline' || x.lastSeen <= own + DAY)).sort((a, b) => start(a) - start(b));
-    // L'historique complet du bien commence avec l'annonce d'avant
-    const startPrice = Math.max(first, previous[0]?.prices[0].p || 0);
+    const previous = others.filter((x) => x.site === l.site && x.site !== 'web' && start(x) < own - DAY && (x.status === 'offline' || (x.lastSeen <= own + DAY && x.lastSeen < l.lastSeen - DAY))).sort((a, b) => start(a) - start(b));
+    // Même bien confié à une autre agence, ou publié plus tôt ailleurs : son prix de départ compte aussi
+    const elder = others.filter((x) => !previous.includes(x) && start(x) < own && x.prices[0].p > first).sort((a, b) => start(a) - start(b))[0] || null;
+    const startPrice = Math.max(first, previous[0]?.prices[0].p || 0, elder?.prices[0].p || 0);
+    const twins = others.filter((x) => x.site === l.site && x.site !== 'web' && x.status !== 'offline' && !previous.includes(x));
     const series = [...previous.flatMap((x) => x.prices), ...l.prices];
-    const moves = series.slice(1).map((p, i) => ({ t: p.t, d: p.p - series[i].p, undated: !!series[i].portal }));
-    const drops = moves.filter((m) => m.d < 0);
+    const dropsOf = (ps) => ps.slice(1).map((p, i) => ({ t: p.t, d: p.p - ps[i].p, undated: !!ps[i].portal })).filter((m) => m.d < 0);
+    const seen = dropsOf(series), theirs = elder ? dropsOf(elder.prices) : [];
+    const drops = theirs.length > seen.length ? theirs : seen;
     const live = others.filter((x) => x.status !== 'offline' && x.site !== l.site);
     const cheaper = live.filter((x) => x.price < l.price).sort((a, b) => a.price - b.price)[0] || null;
     const ppm = l.surface ? l.price / l.surface : null;
@@ -42,6 +45,7 @@
     if (gap > 0.15) add(20, `${V.pct(gap)} au-dessus de la médiane des ventes comparables`.replace('+', ''));
     else if (gap > 0.05) add(10, `${V.pct(gap)} au-dessus de la médiane des ventes comparables`.replace('+', ''));
     if (previous.length) add(12, 'Annonce probablement retirée puis repostée');
+    if (twins.length) add(6, `Probablement publié ${twins.length + 1} fois sur ${l.siteName}`);
     if (cheaper) add(10, `Probablement le même bien à ${V.eur(cheaper.price)} sur ${cheaper.siteName}`);
     if (l.dpe === 'G') add(10, 'DPE G : location interdite pour les nouveaux baux, travaux à prévoir');
     if (l.dpe === 'F') add(7, 'DPE F : location interdite à partir de 2028, travaux à prévoir');
@@ -49,7 +53,7 @@
 
     return {
       days, realDays, published: !!l.publishedAt && l.publishedAt <= l.firstSeen, first, startPrice, change, changePct: change / startPrice, drops, lastDrop: drops.at(-1) || null,
-      ppm, gap, atMarket: market && l.surface ? market.med * l.surface : null, others, live, previous, cheaper, score, level: score >= 50 ? 'fort' : score >= 25 ? 'moyen' : 'faible', why,
+      ppm, gap, atMarket: market && l.surface ? market.med * l.surface : null, others, live, twins, elder, previous, cheaper, score, level: score >= 50 ? 'fort' : score >= 25 ? 'moyen' : 'faible', why,
     };
   };
 

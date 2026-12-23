@@ -38,9 +38,9 @@
   };
 
   V.type = (text) => {
-    const m = V.norm(text).match(/\b(maison|villa|pavillon|longere|corps de ferme|chalet|appartement|studio|duplex|triplex|loft|terrain|immeuble|parking|garage|local commercial)s?\b/);
+    const m = V.norm(text).match(/\b(maison|villa|pavillon|longere|corps de ferme|fermette|chalet|manoir|chateau|hotel particulier|propriete|appartement|studio|duplex|triplex|loft|terrain|immeuble|parking|garage|local commercial)s?\b/);
     if (!m) return null;
-    if (/maison|villa|pavillon|longere|ferme|chalet/.test(m[1])) return 'maison';
+    if (/maison|villa|pavillon|longere|ferme|chalet|manoir|chateau|hotel|propriete/.test(m[1])) return 'maison';
     if (/appartement|studio|plex|loft/.test(m[1])) return 'appartement';
     return 'autre';
   };
@@ -52,7 +52,14 @@
     if (m) return { city: cleanCity(m[1]), zip: m[2] };
     m = t.match(new RegExp(`(?<![\\d ])((?:0[1-9]|[1-8]\\d|9[0-8])\\d{3})[ ,-]+${NAME}`));
     if (m) return { city: cleanCity(m[2]), zip: m[1] };
+    // « Arras (62) » : le département seul ; l'arrière-plan retrouvera le code postal
+    m = t.match(new RegExp(`${NAME}\\s*\\((\\d{2}|2[AB]|97\\d)\\)`));
+    if (m) { const city = cleanCity(m[1]); return { city, zip: V.zipOfArrondissement(city), dept: m[2] }; }
     return { city: null, zip: null };
+  };
+  V.zipOfArrondissement = (city) => {
+    const m = String(city).match(/^(Paris|Lyon|Marseille)\s+(\d{1,2})\s*(?:er|e|[èe]me)?\b/i);
+    return m ? { paris: '750', lyon: '690', marseille: '130' }[m[1].toLowerCase()] + m[2].padStart(2, '0') : null;
   };
   const cleanCity = (c) => c.replace(/^(?:.*\b(?:à|À|A)\s+)/, '').replace(/^(?:Maison|Appartement|Vente|Achat|Studio|Villa)\s+/i, '').trim();
 
@@ -115,6 +122,36 @@
     return map;
   };
 
+  // Figaro Immobilier (Nuxt) : un grand tableau où chaque valeur est l'indice d'une autre
+  const figaroAds = (doc) => {
+    const el = doc.getElementById('__NUXT_DATA__'), a = el && jsonOf(el), map = new Map();
+    if (!Array.isArray(a)) return map;
+    const at = (o, k) => (o && typeof o === 'object' && o[k] >= 0 ? a[o[k]] : null) ?? null;
+    for (const o of a) {
+      if (!o || typeof o !== 'object' || Array.isArray(o) || !('transaction' in o && 'location' in o && 'price' in o)) continue;
+      const loc = at(o, 'location'), grade = at(at(o, 'dpe'), 'energyCategory'), rooms = at(o, 'roomCount'), zip = String(at(loc, 'postalCode') || '');
+      const sale = at(o, 'transaction') === 'vente';
+      map.set(String(at(o, 'id')), {
+        price: sale ? okPrice(+at(o, 'price')) : null, notSale: !sale, oldPrice: okPrice(+at(o, 'priceBefore')),
+        surface: okSurface(+at(o, 'area')), land: +at(o, 'areaGround') || null, rooms: (Array.isArray(rooms) ? +a[rooms[0]] : 0) || null, bedrooms: +at(o, 'bedRoomCount') || null,
+        type: V.type(at(o, 'type')), city: String(at(loc, 'city') || '').replace(/\s*\(.*$/, '') || null, zip: /^\d{5}$/.test(zip) ? zip : null,
+        dpe: /^[A-G]$/.test(grade) ? grade : null, publishedAt: time(at(o, 'firstPublicationDate')), description: at(o, 'description'),
+        seller: { professionnel: 'pro', particulier: 'particulier' }[at(o, 'origin')] || null,
+        // Latitude et longitude sont ignorées : souvent le centre-ville, et contradictoires pour un même bien
+      });
+    }
+    return map;
+  };
+
+  // Ces blocs pèsent jusqu'à 1 Mo : on ne les relit pas à chaque passage
+  const cache = new WeakMap();
+  const structured = (doc, siteId) => {
+    const el = doc.getElementById({ leboncoin: '__NEXT_DATA__', figaro: '__NUXT_DATA__' }[siteId] || '');
+    if (!el) return new Map();
+    if (!cache.has(el)) cache.set(el, siteId === 'figaro' ? figaroAds(doc) : new Map([...lbcAds(doc)].map(([k, ad]) => [k, fromLbc(ad)])));
+    return cache.get(el);
+  };
+
   const fromJsonLd = (doc) => {
     const out = {};
     const set = (k, v) => { if (v != null && v !== '' && out[k] == null) out[k] = v; };
@@ -147,7 +184,7 @@
       if (n.nodeType === 3) { const t = n.nodeValue.replace(/\s*\n\s*/g, ' ').trim(); if (t) (s ? struck : live).push(t); return; }
       if (n.nodeType !== 1 || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|SVG|VIGIE-CHIP|VIGIE-PANEL)$/i.test(n.nodeName) || skip(n)) return;
       const cls = typeof n.className === 'string' ? n.className : '';
-      const st = s || /^(S|DEL|STRIKE)$/.test(n.nodeName) || /line-through|strike|old-?price|prix-?barre/i.test(cls);
+      const st = s || /^(S|DEL|STRIKE)$/.test(n.nodeName) || /line-through|strike|old-?price|price-?before|prix-?barre/i.test(cls);
       for (const c of n.childNodes) go(c, st);
       if (n.nodeName === 'SUP' && /^2$/.test(live.at(-1)) && live.length > 1) { live.pop(); live.push(live.pop() + '²'); }
     };
@@ -169,6 +206,8 @@
     return out;
   };
 
+  const heading = (box) => { const h = box.querySelector('h2,h3,h4'); return h && V.textOf(h).live.replace(/\s+/g, ' ').trim(); };
+
   const adLinks = (doc, base) => {
     const out = [];
     for (const a of doc.querySelectorAll('a[href]')) {
@@ -180,10 +219,10 @@
   };
 
   // Cartes d'annonces : le plus grand bloc autour du lien qui ne parle que de cette annonce
-  V.extractCards = (doc, url, { exceptKey, trustScripts = true, now } = {}) => {
+  V.extractCards = (doc, url, { exceptKey, now } = {}) => {
     const links = adLinks(doc, url);
     const keyOf = new Map(links);
-    const lbc = trustScripts && V.siteOf(url)?.id === 'leboncoin' ? lbcAds(doc) : new Map();
+    const facts = structured(doc, V.siteOf(url)?.id); // retrouvées par identifiant : jamais périmées
     const cards = new Map();
     for (const [a, id] of links) {
       if (id.key === exceptKey || cards.has(id.key)) continue;
@@ -195,9 +234,12 @@
       }
       const text = V.textOf(box);
       if (text.live.length > 4000) continue;
-      const data = merge(lbc.has(id.id) ? fromLbc(lbc.get(id.id)) : {}, V.readText(text, now));
+      const known = facts.get(id.id) || {};
+      if (known.notSale) continue;
+      const data = merge(known, V.readText(text, now));
       if (!data.price) continue;
-      const title = data.title || a.getAttribute('title') || a.getAttribute('aria-label') || box.querySelector('h2,h3,h4')?.textContent?.trim() || null;
+      const title = data.title || a.getAttribute('title') || heading(box) || a.getAttribute('aria-label') || null;
+      delete data.notSale;
       cards.set(id.key, { box, snap: { ...id, ...data, title: title && title.slice(0, 160), source: 'card' } });
     }
     return [...cards.values()];
@@ -208,19 +250,21 @@
     const id = any ? V.identifyAny(url) : V.identify(url);
     if (!id) return null;
     const meta = (p) => doc.querySelector(`meta[property="${p}"],meta[name="${p}"]`)?.getAttribute('content') || '';
-    const ad = id.site === 'leboncoin' ? lbcAds(doc).get(id.id) : null;
+    const ad = structured(doc, id.site).get(id.id);
+    if (ad?.notSale) return null;
     const ld = trustScripts ? fromJsonLd(doc) : {};
     const h1 = doc.querySelector('h1')?.textContent?.replace(/\s+/g, ' ').trim() || '';
     const head = trustScripts ? V.readText({ live: [h1, meta('og:title'), doc.title, meta('og:description'), meta('description')].join('\n') }, now) : V.readText({ live: h1 + '\n' + doc.title }, now);
     // On écarte les « annonces similaires » et le pied de page du texte lu
-    const others = new Set(V.extractCards(doc, url, { exceptKey: id.key, trustScripts: false }).map((c) => c.box));
+    const others = new Set(V.extractCards(doc, url, { exceptKey: id.key }).map((c) => c.box));
     const body = V.readText(V.textOf(doc.querySelector('main') || doc.body, (n) => others.has(n) || /^(FOOTER|NAV|ASIDE)$/.test(n.nodeName)), now);
     // Le prix affiché prime sur les balises meta, parfois en retard d'une baisse
-    const data = merge(ad ? fromLbc(ad) : {}, ld, { price: body.price, oldPrice: body.oldPrice, publishedAt: body.publishedAt, dpe: body.dpe }, head, body);
+    const data = merge(ad || {}, ld, { price: body.price, oldPrice: body.oldPrice, publishedAt: body.publishedAt, dpe: body.dpe }, head, body);
     if (!data.price) return null;
     if (data.oldPrice && data.oldPrice <= data.price) data.oldPrice = null;
+    delete data.notSale;
     return { ...id, ...data, title: (data.title || h1 || meta('og:title') || doc.title || '').slice(0, 160), description: (data.description || '').slice(0, 4000) || null, photo: data.photo || (trustScripts && meta('og:image')) || null, source: 'detail' };
   };
 
-  V.isGone = (doc) => /annonce\s+(?:n['’]est plus|n['’]existe plus|a [ée]t[ée] (?:supprim|d[ée]sactiv)|d[ée]sactiv[ée]e|introuvable|expir[ée]e|indisponible)|bien n['’]est plus (?:disponible|en vente)|cette annonce est (?:d[ée]sactiv|expir)/i.test((doc.querySelector('main') || doc.body)?.textContent?.slice(0, 20000) || '');
+  V.isGone = (doc) => /annonce\s+(?:n['’]est plus|n['’]existe plus|a [ée]t[ée] (?:supprim|d[ée]sactiv)|d[ée]sactiv[ée]e|introuvable|expir[ée]e|indisponible)|page (?:demand[ée]e )?n['’]existe plus|bien n['’]est plus (?:disponible|en vente)|cette annonce est (?:d[ée]sactiv|expir)/i.test((doc.querySelector('main') || doc.body)?.textContent?.slice(0, 20000) || '');
 })();

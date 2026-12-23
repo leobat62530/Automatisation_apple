@@ -15,7 +15,7 @@ async function get(url, missingOk = false) {
   const host = new URL(url).hostname;
   for (let i = 0; ; i++) {
     let r = null;
-    try { r = await fetch(url); } catch { /* réseau coupé : on réessaie */ }
+    try { r = await fetch(url, { signal: AbortSignal.timeout(15000) }); } catch { /* réseau coupé : on réessaie */ }
     if (r?.ok) return r;
     if (missingOk && r?.status === 404) return null;
     if (i === 2 || (r && r.status < 500 && r.status !== 429)) throw new Error(r ? `${host} a répondu ${r.status}` : `${host} ne répond pas`);
@@ -36,6 +36,23 @@ async function inseeOf(city, zip) {
   if (towns.length === 1) return towns[0].code;
   const name = (s) => V.norm(s).replace(/\bst\b/g, 'saint').replace(/\bste\b/g, 'sainte');
   return towns.find((t) => name(t.nom) === name(city))?.code || null;
+}
+
+// Certains portails n'affichent que « Arras (62) » : on retrouve la commune, une fois par ville
+async function placeOf(snap) {
+  if (snap.zip || !snap.city || !snap.dept) return snap;
+  const k = `town:${snap.dept}:${V.norm(snap.city)}`;
+  try {
+    let town = await V.store.meta(k);
+    if (!town) {
+      const found = await getJson(`https://geo.api.gouv.fr/communes?nom=${encodeURIComponent(snap.city)}&codeDepartement=${encodeURIComponent(snap.dept)}&fields=code,nom,codesPostaux`);
+      town = found.find((t) => V.norm(t.nom) === V.norm(snap.city)) || {};
+      await V.store.setMeta(k, town);
+    }
+    if (town.codesPostaux?.length === 1) return { ...snap, zip: town.codesPostaux[0] };
+    // Plusieurs codes postaux : la commune suffit pour les ventes, sauf Paris, Lyon et Marseille
+    return town.code && !['75056', '69123', '13055'].includes(town.code) ? { ...snap, insee: town.code } : snap;
+  } catch { return snap; }
 }
 
 const loading = new Map();
@@ -65,11 +82,11 @@ async function loadSales(insee) {
 async function marketFor(raw) {
   const l = V.eff(raw);
   if (l.type && !['maison', 'appartement'].includes(l.type)) return { reason: 'Comparaison réservée aux maisons et appartements.' };
-  const missing = [!l.type && 'le type', !l.surface && 'la surface', !l.zip && 'le code postal'].filter(Boolean);
+  const missing = [!l.type && 'le type', !l.surface && 'la surface', !l.zip && !l.insee && 'le code postal'].filter(Boolean);
   if (missing.length) return { reason: `Il manque ${missing.join(', ')} pour comparer.` };
   try {
     const insee = l.insee || (await inseeOf(l.city, l.zip));
-    if (!insee) return { reason: `Commune non reconnue : ${l.city || '?'} ${l.zip}.` };
+    if (!insee) return { reason: `Commune non reconnue : ${l.city || '?'} ${l.zip || ''}.` };
     if (V.noDvf(insee)) return { reason: 'Les ventes de Moselle, du Bas-Rhin, du Haut-Rhin et de Mayotte ne sont pas publiées dans DVF.' };
     const market = V.market(await salesOf(insee), l);
     return market ? { market } : { reason: 'Trop peu de ventes comparables dans cette commune (moins de 5).' };
@@ -111,22 +128,26 @@ const edit = (key, fn) => serial(async () => {
   return next;
 });
 
+async function record(snaps) {
+  const out = [], done = [];
+  for (const snap of snaps) {
+    const { listing, events } = V.observe(await V.store.get(snap.key), snap);
+    await V.store.put(listing);
+    for (const e of events) if (e.kind === 'drop') await alertDrop(listing, e);
+    out.push(listing);
+  }
+  for (const l of out) { const { insight, listing } = await describe(l, false); done.push({ key: l.key, insight, listing }); }
+  return done;
+}
+
 const handlers = {
   // Annonces lues dans une page -> ce que l'on sait de chacune
-  observe: ({ snaps }) => serial(async () => {
-    const out = [];
-    for (const snap of snaps.slice(0, 300)) {
-      if (!snap?.key || !(snap.price > 0)) continue;
-      const { listing, events } = V.observe(await V.store.get(snap.key), snap);
-      await V.store.put(listing);
-      for (const e of events) if (e.kind === 'drop') await alertDrop(listing, e);
-      out.push(listing);
-    }
-    const done = [];
-    for (const l of out) { const { insight, listing } = await describe(l, false); done.push({ key: l.key, insight, listing }); }
-    return done;
-  }),
-  detail: async ({ key }) => { const l = await V.store.get(key); return l ? describe(l, true) : null; },
+  observe: async ({ snaps }) => {
+    const ready = [];
+    for (const snap of snaps.slice(0, 300)) if (snap?.key && snap.price > 0) ready.push(await placeOf(snap));
+    return serial(() => record(ready));
+  },
+  detail: async ({ key, market }) => { const l = await V.store.get(key); return l ? describe(l, market) : null; },
   market: async ({ key }) => { const l = await V.store.get(key); return l ? marketFor(l) : { reason: 'Bien inconnu.' }; },
   gone: ({ key }) => edit(key, (l) => V.markOffline(l)),
   online: ({ key }) => edit(key, (l) => ({ ...l, status: 'online', offlineAt: null })),
@@ -136,6 +157,7 @@ const handlers = {
   remove: ({ key }) => serial(() => V.store.del(key)),
   manual: ({ key, fields }) => edit(key, (l) => {
     const next = { ...l, manual: { ...l.manual, ...fields } };
+    if ('zip' in fields || 'city' in fields) next.insee = null;
     if ('zip' in fields && fields.zip) next.zip = fields.zip; // l'index de recherche suit la correction
     return next;
   }),

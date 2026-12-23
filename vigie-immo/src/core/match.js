@@ -17,7 +17,7 @@
     if (a.type && b.type && a.type !== b.type) return 0;
     if (a.rooms && b.rooms && a.rooms !== b.rooms) return 0;
     const ds = Math.abs(a.surface - b.surface);
-    if (ds > Math.max(1, a.surface * 0.02)) return 0;
+    if (ds > Math.max(0.7, a.surface * 0.02)) return 0; // arrondis d'un portail à l'autre
     const lo = (l) => Math.min(...l.prices.map((p) => p.p)), hi = (l) => Math.max(...l.prices.map((p) => p.p));
     // Plus petit écart entre les deux historiques de prix
     const gap = Math.max(0, Math.max(lo(x), lo(y)) / Math.min(hi(x), hi(y)) - 1);
@@ -28,7 +28,7 @@
     if (a.land && b.land) s += Math.abs(a.land - b.land) <= Math.max(2, a.land * 0.02) ? 3 : -3;
     if (a.dpe && b.dpe) s += a.dpe === b.dpe ? 1 : -2;
     const sim = V.similarity(a.description, b.description);
-    if (sim != null) s += sim >= 0.5 ? 4 : sim >= 0.3 ? 2 : sim < 0.12 ? -2 : 0;
+    if (sim != null) s += sim >= 0.5 ? 4 : sim >= 0.3 ? 2 : -2;
     return s;
   };
 

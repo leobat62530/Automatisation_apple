@@ -22,12 +22,14 @@
       if (snap && sent.get(id.key) !== sig(snap)) {
         sent.set(id.key, sig(snap));
         await send({ do: 'observe', snaps: [snap] });
+        // D'abord l'historique, tout de suite ; les ventes signées suivent quand elles arrivent
         const d = await send({ do: 'detail', key: id.key });
-        if (d && current === id.key) showPanel(d);
+        if (d && current === id.key) showPanel({ ...d, reason: 'Recherche des ventes signées…' });
+        send({ do: 'detail', key: id.key, market: true }).then((m) => { if (m && current === id.key) showPanel(m); });
       } else if (!snap && V.isGone(document)) await send({ do: 'gone', key: id.key });
     }
 
-    const cards = V.extractCards(document, location.href, { exceptKey: id?.key, trustScripts });
+    const cards = V.extractCards(document, location.href, { exceptKey: id?.key });
     const fresh = cards.filter((c) => sent.get(c.snap.key) !== sig(c.snap) || !c.box.querySelector('vigie-chip'));
     if (!fresh.length) return;
     for (const c of fresh) sent.set(c.snap.key, sig(c.snap));
@@ -49,7 +51,7 @@
     .good{color:#0a6b4d}.bad{color:#b3261e}.min>:not(header){display:none}`;
   const shadow = (tag) => { const h = document.createElement(tag); const s = h.attachShadow({ mode: 'open' }); s.append(el('style', { textContent: CSS })); return [h, s]; };
 
-  const age = (i) => (i.realDays ? `${i.published || i.realDays > i.days ? '' : '≥ '}${i.realDays} j` : 'nouveau');
+  const age = (i) => (i.realDays ? `${i.published || i.realDays > i.days ? '' : '≥ '}${i.realDays} j` : i.published ? 'nouveau' : '1re visite');
 
   // Vignette sur les listes : seulement si elle apprend quelque chose
   function chip(box, { insight: i }) {
@@ -77,7 +79,7 @@
       el('header', {}, 'Vigie Immo', fold),
       el('div', { className: 'key' }, el('strong', { textContent: i.change < 0 ? `−${V.eur(-i.change)}` : i.change > 0 ? `+${V.eur(i.change)}` : 'Prix inchangé' }), i.change ? `${V.pct(i.changePct)} depuis ${V.eur(i.startPrice)}` : 'depuis la première observation'),
       el('dl', {}, ...rows(
-        ['En vente depuis', i.published || i.previous.length ? age(i) : `au moins ${i.realDays} j`],
+        ['En vente depuis', i.published || i.realDays > i.days ? age(i) : i.realDays < 1 ? 'date inconnue' : `au moins ${i.realDays} j`],
         i.ppm && ['Prix demandé', `${V.eur(i.ppm)}/m²`],
         market && ['Ventes signées (médiane)', `${V.eur(market.med)}/m²`],
         i.gap != null && ['Écart au marché', V.pct(i.gap), i.gap > 0.05 ? 'bad' : i.gap < -0.05 ? 'good' : ''],

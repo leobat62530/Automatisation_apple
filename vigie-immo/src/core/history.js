@@ -1,7 +1,7 @@
 // Mémoire d'une annonce : prix successifs, modifications, disparition.
 (() => {
   const V = (globalThis.Vigie ??= {});
-  const FIELDS = ['title', 'surface', 'land', 'rooms', 'bedrooms', 'type', 'city', 'zip', 'dpe', 'description', 'photo', 'seller', 'url'];
+  const FIELDS = ['title', 'surface', 'land', 'rooms', 'bedrooms', 'type', 'city', 'zip', 'insee', 'dpe', 'description', 'photo', 'seller', 'url'];
   const WATCHED = ['surface', 'land', 'rooms', 'dpe', 'title', 'description'];
 
   // Les corrections de l'utilisateur priment sur ce qui a été lu

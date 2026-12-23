@@ -30,6 +30,8 @@ Firefox 128 ou plus récent : `about:debugging`, Ce Firefox, **Charger un module
 - **Ma tournée** : enregistre tes pages de résultats, puis ouvre-les toutes d'un clic. C'est ce qui fait vivre l'historique.
 - **Site non reconnu** (agence, notaire) : icône de l'extension, vérifier les champs, *Suivre ce bien*. Il faut y revenir à la main.
 
+**Figaro Immobilier** a été vérifié sur de vraies pages : prix, ancien prix, date de première publication, DPE, terrain et code postal. Les autres portails sont prévus mais restent à confirmer.
+
 Portails lus automatiquement : leboncoin, SeLoger, Bien'ici, Logic-Immo, PAP, Figaro Immobilier, Ouest-France Immo, ParuVendu, Century 21.
 
 ## À savoir
@@ -42,7 +44,7 @@ Portails lus automatiquement : leboncoin, SeLoger, Bien'ici, Logic-Immo, PAP, Fi
 
 ## Vie privée
 
-Tout reste dans le navigateur. Ne sortent que : le code postal (geo.api.gouv.fr), le code de la commune (files.data.gouv.fr, qui redirige vers son hébergement OVH) et l'adresse que tu saisis pour comparer au quartier (data.geopf.fr). Le nom du vendeur n'est pas enregistré.
+Tout reste dans le navigateur. Ne sortent que : le code postal ou la ville (geo.api.gouv.fr), le code de la commune (files.data.gouv.fr, qui redirige vers son hébergement OVH) et l'adresse que tu saisis pour comparer au quartier (data.geopf.fr). Le nom du vendeur n'est pas enregistré.
 
 ## Développer
 

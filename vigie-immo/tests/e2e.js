@@ -33,7 +33,7 @@ const seloger = `<main>${[[1234567, 239000, 110, 5], [7654321, 180000, 82, 4]].m
 
   await page.goto('https://www.leboncoin.fr/ad/ventes_immobilieres/111');
   const panel = page.locator('vigie-panel .box');
-  await panel.waitFor();
+  await panel.waitFor(); await panel.getByText('Écart au marché').waitFor();
   assert.match(await panel.innerText(), /Prix inchangé[\s\S]*95 j[\s\S]*médiane[\s\S]*Écart au marché/);
   await panel.getByRole('button', { name: 'Suivre' }).click();
 
