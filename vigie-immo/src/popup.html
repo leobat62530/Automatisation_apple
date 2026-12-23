@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><title>Vigie Immo</title><link rel="stylesheet" href="app.css">
+<body class="popup">
+<header><b>Vigie Immo</b><button id="open" class="alt">Tableau de bord</button></header>
+<p id="msg" role="status"></p>
+<form id="ad" hidden>
+  <p id="ad-title"></p>
+  <label>Prix (€)<input id="price" inputmode="numeric" required></label>
+  <label>Surface (m²)<input id="surface" inputmode="decimal"></label>
+  <label>Type<select id="type"><option value="">Non précisé</option><option value="maison">Maison</option><option value="appartement">Appartement</option><option value="autre">Autre</option></select></label>
+  <label>Pièces<input id="rooms" inputmode="numeric"></label>
+  <label>Ville<input id="city"></label>
+  <label>Code postal<input id="zip" inputmode="numeric" pattern="\d{5}"></label>
+  <button>Suivre ce bien</button>
+</form>
+<form id="search" hidden>
+  <label class="wide">Nom de la recherche<input id="name"></label>
+  <button>Ajouter cette page à ma tournée</button>
+</form>
+<script src="core/sites.js"></script><script src="core/parse.js"></script><script src="core/history.js"></script>
+<script src="store.js"></script><script src="popup.js"></script>
+</body></html>

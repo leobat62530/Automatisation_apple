@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Vigie Immo",
+  "version": "0.1.0",
+  "description": "Historique de prix, durée de mise en vente réelle et comparaison aux ventes signées, directement sur les annonces immobilières.",
+  "icons": { "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_popup": "src/popup.html", "default_title": "Vigie Immo" },
+  "background": {
+    "service_worker": "src/background.js",
+    "scripts": ["src/core/sites.js", "src/core/parse.js", "src/core/history.js", "src/core/match.js", "src/core/market.js", "src/core/insights.js", "src/store.js", "src/background.js"]
+  },
+  "permissions": ["storage", "unlimitedStorage", "activeTab", "scripting", "notifications"],
+  "host_permissions": ["https://files.data.gouv.fr/*", "https://geo.api.gouv.fr/*", "https://data.geopf.fr/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://*.leboncoin.fr/*", "https://*.seloger.com/*", "https://*.bienici.com/*", "https://*.logic-immo.com/*", "https://*.pap.fr/*", "https://immobilier.lefigaro.fr/*", "https://*.ouestfrance-immo.com/*", "https://*.paruvendu.fr/*", "https://*.century21.fr/*"],
+      "js": ["src/core/sites.js", "src/core/parse.js", "src/core/history.js", "src/core/match.js", "src/core/market.js", "src/core/insights.js", "src/content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": { "gecko": { "id": "vigie-immo@local", "strict_min_version": "128.0" } }
+}

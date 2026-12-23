@@ -1,0 +1,8 @@
+{
+  "name": "vigie-immo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": { "test": "node --test tests/*.test.js" },
+  "devDependencies": { "jsdom": "^26.1.0" }
+}
