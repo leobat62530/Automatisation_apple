@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Vigie immo</title>
+<meta name="claude:search" content="Tableau de bord d'un acheteur immobilier : biens suivis sur plusieurs portails, historique des prix, durée de mise en vente, écart avec les ventes signées et arguments de négociation. On filtre, on trie, on ouvre un bien pour voir sa courbe de prix. Page blanche, encre noire et panneau jaune, avec des données d'exemple. Aussi appelé suivi d'annonces ou tracker immobilier.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<nav class="top">
+  <a class="brand" href="#biens">Vigie immo</a>
+  <div><a href="#biens">Biens</a><a href="#marche">Marché</a><a href="#tournee">Ma tournée</a></div>
+</nav>
+<p id="demo" class="note" hidden>Démonstration : la commune, les biens et les ventes de cette page sont inventés.</p>
+<p id="toast" role="status" aria-live="polite"></p>
+
+<main id="v-biens">
+  <section id="news" class="news"></section>
+  <form id="filters" class="filters">
+    <label>Ville, code postal ou mot-clé<input id="f-q" type="search"></label>
+    <label>Type<select id="f-type"><option value="">Tous</option><option value="maison">Maisons</option><option value="appartement">Appartements</option></select></label>
+    <label>Budget max (€)<input id="f-max" inputmode="numeric"></label>
+    <label>Surface min (m²)<input id="f-min" inputmode="numeric"></label>
+    <label>Portail<select id="f-site"><option value="">Tous</option></select></label>
+    <label>Trier par<select id="f-sort">
+      <option value="recent">Dernière baisse</option><option value="level">Levier de négociation</option><option value="drop">Plus forte baisse</option>
+      <option value="days">En vente depuis longtemps</option><option value="gap">Sous le marché</option><option value="price">Prix croissant</option><option value="new">Vus récemment</option></select></label>
+    <fieldset><legend class="sr">Afficher seulement</legend>
+      <label><input type="checkbox" id="f-fav"><span>Suivis</span></label>
+      <label><input type="checkbox" id="f-drop"><span>En baisse</span></label>
+      <label><input type="checkbox" id="f-old"><span>Plus de 90 jours</span></label>
+      <label><input type="checkbox" id="f-under"><span>Sous la médiane</span></label>
+      <label><input type="checkbox" id="f-gone"><span>Annonces disparues</span></label>
+    </fieldset>
+  </form>
+  <div class="split">
+    <section><p id="count" class="muted"></p><ul id="list"></ul><button id="more" class="alt" hidden>Afficher plus de biens</button></section>
+    <article id="detail" tabindex="-1" aria-label="Détail du bien"></article>
+  </div>
+</main>
+
+<main id="v-marche" hidden>
+  <h1>Prix demandés et prix signés, par ville</h1>
+  <p class="lead">Les prix demandés viennent des annonces que tu as croisées. Les prix signés viennent des ventes enregistrées par l'État (DVF), publiées avec plusieurs mois de retard.</p>
+  <div id="cities"></div>
+</main>
+
+<main id="v-tournee" hidden>
+  <h1>Ma tournée des portails</h1>
+  <p class="lead">Enregistre tes recherches une fois, puis ouvre-les toutes d'un clic. Chaque annonce affichée rejoint ta base et son prix est comparé à celui de la fois d'avant.</p>
+  <section class="cols">
+    <div><h2>Mes recherches</h2><ul id="searches" class="rows"></ul><button id="run">Ouvrir toutes mes recherches</button>
+      <form id="add"><label>Nom<input id="s-name" required></label><label>Adresse de la page de résultats<input id="s-url" type="url" required placeholder="https://"></label><button class="alt">Ajouter</button></form></div>
+    <div><h2>Suivis à revérifier</h2><p class="muted">Biens suivis dont la page n'a pas été revue depuis 3 jours.</p><ul id="stale" class="rows"></ul><button id="recheck">Rouvrir ces annonces</button></div>
+    <div><h2>Portails reconnus</h2><ul id="portals" class="rows"></ul><p class="muted">Sur tout autre site (agence, notaire), clique sur l'icône de l'extension pour suivre la page.</p></div>
+    <div id="backup"><h2>Sauvegarde</h2><p class="muted">Tout reste dans ce navigateur. Exporte pour changer d'ordinateur ou réunir ton historique avec celui d'un proche.</p><button id="export" class="alt">Exporter</button> <label class="btn alt">Importer<input id="import" type="file" accept="application/json" class="sr"></label></div>
+  </section>
+</main>
+<script src="core/sites.js"></script><script src="core/parse.js"></script><script src="core/history.js"></script><script src="core/match.js"></script><script src="core/market.js"></script><script src="core/insights.js"></script>
+<script src="store.js"></script><script src="demo.js"></script><script src="app.js"></script>
+</body>
+</html>
