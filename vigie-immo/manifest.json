@@ -10,7 +10,7 @@
     "scripts": ["src/core/sites.js", "src/core/parse.js", "src/core/history.js", "src/core/match.js", "src/core/market.js", "src/core/insights.js", "src/store.js", "src/background.js"]
   },
   "permissions": ["storage", "unlimitedStorage", "activeTab", "scripting", "notifications"],
-  "host_permissions": ["https://files.data.gouv.fr/*", "https://geo.api.gouv.fr/*", "https://data.geopf.fr/*"],
+  "host_permissions": ["https://files.data.gouv.fr/*", "https://geo-dvf.s3.sbg.io.cloud.ovh.net/*", "https://geo.api.gouv.fr/*", "https://data.geopf.fr/*"],
   "content_scripts": [
     {
       "matches": ["https://*.leboncoin.fr/*", "https://*.seloger.com/*", "https://*.bienici.com/*", "https://*.logic-immo.com/*", "https://*.pap.fr/*", "https://immobilier.lefigaro.fr/*", "https://*.ouestfrance-immo.com/*", "https://*.paruvendu.fr/*", "https://*.century21.fr/*"],

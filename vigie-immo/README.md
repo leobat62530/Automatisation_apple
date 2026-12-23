@@ -42,7 +42,7 @@ Portails lus automatiquement : leboncoin, SeLoger, Bien'ici, Logic-Immo, PAP, Fi
 
 ## Vie privée
 
-Tout reste dans le navigateur. Ne sortent que : le code postal (geo.api.gouv.fr), le code de la commune (files.data.gouv.fr) et l'adresse que tu saisis pour comparer au quartier (data.geopf.fr). Le nom du vendeur n'est pas enregistré.
+Tout reste dans le navigateur. Ne sortent que : le code postal (geo.api.gouv.fr), le code de la commune (files.data.gouv.fr, qui redirige vers son hébergement OVH) et l'adresse que tu saisis pour comparer au quartier (data.geopf.fr). Le nom du vendeur n'est pas enregistré.
 
 ## Développer
 

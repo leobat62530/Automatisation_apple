@@ -10,11 +10,19 @@ let queue = Promise.resolve();
 const serial = (fn) => (queue = queue.then(fn, fn));
 
 // --- Marché ------------------------------------------------------------------
-async function getJson(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${new URL(url).hostname} a répondu ${r.status}`);
-  return r.json();
+// Ces services publics coupent parfois une connexion : deux nouveaux essais avant de renoncer
+async function get(url, missingOk = false) {
+  const host = new URL(url).hostname;
+  for (let i = 0; ; i++) {
+    let r = null;
+    try { r = await fetch(url); } catch { /* réseau coupé : on réessaie */ }
+    if (r?.ok) return r;
+    if (missingOk && r?.status === 404) return null;
+    if (i === 2 || (r && r.status < 500 && r.status !== 429)) throw new Error(r ? `${host} a répondu ${r.status}` : `${host} ne répond pas`);
+    await new Promise((ok) => setTimeout(ok, 600 * (i + 1)));
+  }
 }
+const getJson = async (url) => (await get(url)).json();
 
 async function inseeOf(city, zip) {
   const direct = V.arrondissement(zip);
@@ -41,10 +49,8 @@ async function loadSales(insee) {
   const y = new Date().getFullYear();
   try {
     const parts = await Promise.all([y, y - 1, y - 2, y - 3, y - 4, y - 5].map(async (year) => {
-      const r = await fetch(V.dvfUrl(insee, year));
-      if (r.status === 404 || r.status === 403) return []; // année absente du millésime
-      if (!r.ok) throw new Error(`files.data.gouv.fr a répondu ${r.status}`);
-      return V.parseDvf(await r.text());
+      const r = await get(V.dvfUrl(insee, year), true);
+      return r ? V.parseDvf(await r.text()) : []; // année absente du millésime
     }));
     const rows = parts.flat();
     await V.store.putSales({ insee, t: Date.now(), rows });
@@ -68,7 +74,7 @@ async function marketFor(raw) {
     const market = V.market(await salesOf(insee), l);
     return market ? { market } : { reason: 'Trop peu de ventes comparables dans cette commune (moins de 5).' };
   } catch (e) {
-    return { reason: `Données de ventes injoignables (${e.message}).` };
+    return { reason: `Comparaison impossible pour l'instant : ${e.message}.` };
   }
 }
 

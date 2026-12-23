@@ -6,7 +6,7 @@ const ext = path.resolve(__dirname, '..'), out = process.argv[2];
 
 const sold = ['id_mutation,date_mutation,nature_mutation,valeur_fonciere,adresse_numero,adresse_nom_voie,id_parcelle,type_local,surface_reelle_bati,nombre_pieces_principales,surface_terrain,longitude,latitude',
   ...Array.from({ length: 30 }, (_, i) => `m${i},2025-0${1 + (i % 9)}-10,Vente,${200000 + i * 1000},${i + 1},RUE TEST,P${i},Maison,${100 + (i % 20)},5,250,2.77,50.29`)].join('\n');
-let price = 249000, gone = false;
+let price = 249000, gone = false, cuts = 1;
 const lbc = () => gone ? "<main><h1>Cette annonce n'est plus disponible</h1></main>" : `<main><h1>Maison brique Arras</h1><p>${price.toLocaleString('fr-FR')} €</p></main><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { ad: { list_id: 111, subject: 'Maison brique Arras', category_id: '9', body: 'Belle maison', price: [price], first_publication_date: new Date(Date.now() - 95 * 864e5).toISOString(), attributes: [{ key: 'real_estate_type', value: '1' }, { key: 'square', value: '110' }, { key: 'rooms', value: '5' }], location: { city: 'Arras', zipcode: '62000' } } } } })}</script>`;
 const seloger = `<main>${[[1234567, 239000, 110, 5], [7654321, 180000, 82, 4]].map(([id, p, s, r]) => `<article style="border:1px solid #ccc;padding:12px;margin:12px"><a href="/annonces/achat/maison/arras-62/${id}.htm"><h2>Maison</h2></a><b>${p.toLocaleString('fr-FR')} €</b><p>${r} pièces · ${s} m²</p><p>Arras (62000)</p></article>`).join('')}</main>`;
 
@@ -19,6 +19,7 @@ const seloger = `<main>${[[1234567, 239000, 110, 5], [7654321, 180000, 82, 4]].m
   const html = (body) => ({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><title>Portail</title><body style="font-family:sans-serif">${body}` });
   await ctx.route(/^https?:/, (r) => {
     const u = new URL(r.request().url());
+    if (u.hostname === 'geo.api.gouv.fr' && cuts-- > 0) return r.abort(); // une coupure, comme en vrai
     if (u.hostname === 'geo.api.gouv.fr') return r.fulfill({ json: [{ nom: 'Arras', code: '62041' }, { nom: 'Achicourt', code: '62004' }] });
     if (u.hostname === 'files.data.gouv.fr') return /\/2025\/.*62041\.csv$/.test(u.pathname) ? r.fulfill({ body: sold }) : r.fulfill({ status: 404, body: '' });
     if (u.hostname === 'www.leboncoin.fr') return r.fulfill(html(lbc()));

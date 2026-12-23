@@ -179,7 +179,7 @@
   async function show(key) {
     open = homeOf(key)?.key ?? null;
     shownRow(); detail(true);
-    if (open && !markets.has(open)) { const k = open; markets.set(k, await marketOf(k)); redraw(); }
+    if (open && !markets.get(open)?.market) { const k = open; markets.set(k, await marketOf(k)); redraw(); }
   }
   const shownRow = () => document.querySelectorAll('#list [data-open]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.open === open));
   const marketOf = async (key) => { try { return (await send({ do: 'market', key })) || { reason: 'Comparaison indisponible.' }; } catch (e) { return { reason: e.message }; } };
